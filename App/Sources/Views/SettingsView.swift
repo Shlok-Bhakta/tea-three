@@ -7,6 +7,7 @@ struct SettingsView: View {
     @AppStorage("theme") private var themeName = ThemeName.t3Chat.rawValue
     @Environment(\.dismiss) private var dismiss
     @State private var checking = false
+    @AppStorage(SendMessageHandler.trailKey) private var siriTrail = ""
 
     var body: some View {
         @Bindable var model = model
@@ -113,6 +114,15 @@ struct SettingsView: View {
                          ? "“Hey Siri, message Clanker saying …” sends it in one go. “Talk to Clanker” opens hands-free mode; put “Talk” on the Action button in Settings › Action Button › Shortcut."
                          : "“Hey Siri, tell Clanker”, then say the message. “Talk to Clanker” opens hands-free mode; put “Talk” on the Action button in Settings › Action Button › Shortcut.")
                         .font(.footnote)
+                    if !siriTrail.isEmpty {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Last Siri messages").font(.footnote.weight(.semibold))
+                            Text(siriTrail)
+                                .font(.caption.monospaced())
+                                .foregroundStyle(.secondary)
+                                .textSelection(.enabled)
+                        }
+                    }
                 }
             }
             .scrollContentBackground(.hidden)
