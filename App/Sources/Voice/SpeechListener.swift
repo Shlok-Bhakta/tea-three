@@ -137,6 +137,11 @@ nonisolated final class SpeechListener: @unchecked Sendable {
         }
     }
 
+    /// Ends the turn in progress now and sends what it heard, pauses or not.
+    func sendNow() {
+        queue.async { self.finish(sending: true) }
+    }
+
     /// Press-and-hold ended: send what the held turn heard, right away.
     func releaseHold() {
         queue.async {

@@ -295,7 +295,8 @@ struct HomeView: View {
     }
 }
 
-/// The big one: starts hands-free talk, and stops it. Pulses while listening.
+/// The big one: starts hands-free talk, sends what you've said, and stops it.
+/// Pulses while listening.
 private struct TalkButton: View {
     @Environment(\.theme) private var theme
     let voice: VoiceSession
@@ -304,7 +305,7 @@ private struct TalkButton: View {
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: voice.isRunning ? "stop.fill" : "mic.fill")
+            Image(systemName: voice.canSendNow ? "arrow.up" : voice.isRunning ? "stop.fill" : "mic.fill")
                 .font(.system(size: 32, weight: .semibold))
                 .foregroundStyle(theme.primaryForeground)
                 .contentTransition(.symbolEffect(.replace))
@@ -318,7 +319,7 @@ private struct TalkButton: View {
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.45)
         .sensoryFeedback(.impact, trigger: voice.isRunning)
-        .accessibilityLabel(voice.isRunning ? "Stop talking" : "Talk")
+        .accessibilityLabel(voice.canSendNow ? "Send" : voice.isRunning ? "Stop talking" : "Talk")
     }
 }
 

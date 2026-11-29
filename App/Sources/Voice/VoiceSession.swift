@@ -87,9 +87,18 @@ final class VoiceSession {
         self.service = service
     }
 
+    /// While you're mid-sentence the talk button sends what it's heard so far
+    /// (photos included) and keeps listening; otherwise it starts or stops.
     func toggle() {
-        isRunning ? stop() : start()
+        if canSendNow {
+            listener.sendNow()
+        } else {
+            isRunning ? stop() : start()
+        }
     }
+
+    /// Hands-free has heard words it hasn't sent yet.
+    var canSendNow: Bool { isRunning && phase == .listening && !partial.isEmpty }
 
     func start() {
         guard loop == nil, holdTurn == nil else { return }
