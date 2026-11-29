@@ -13,7 +13,6 @@ struct HomeView: View {
     @State private var showVoices = false
     @State private var showConnection = false
     @State private var showKeyboard = false
-    @State private var typed = ""
     @FocusState private var typing: Bool
     /// True while a press-and-hold is down; resets even when the system cancels the gesture.
     @GestureState private var holdPressed = false
@@ -184,13 +183,15 @@ struct HomeView: View {
 
     // MARK: Controls
 
-    private var canSend: Bool { hasModel && (!typed.trimmingCharacters(in: .whitespaces).isEmpty || !model.pendingPhotos.isEmpty) }
+    private var canSend: Bool { hasModel && (!voice.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !model.pendingPhotos.isEmpty) }
+    /// A paused dictation stays on screen until it's sent or thrown away.
+    private var showTextBar: Bool { showKeyboard || !voice.draft.isEmpty }
 
     private var controls: some View {
         VStack(spacing: 14) {
             PendingPhotosStrip()
                 .padding(.horizontal, 20)
-            if showKeyboard {
+            if showTextBar {
                 textBar
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
@@ -204,13 +205,28 @@ struct HomeView: View {
                     voice.toggle()
                 }
                 Spacer()
-                keyboardButton
+                if voice.canSendNow { pauseButton } else { keyboardButton }
             }
             .padding(.horizontal, 36)
             modelPill
         }
         .padding(.bottom, 8)
-        .animation(.snappy, value: showKeyboard)
+        .animation(.snappy, value: showTextBar)
+        // Editing a paused draft keeps the bar open even once it's emptied.
+        .onChange(of: typing) { _, focused in if focused { showKeyboard = true } }
+    }
+
+    /// Mid-sentence: stop listening without sending, keeping the words as a draft.
+    private var pauseButton: some View {
+        Button { voice.pause() } label: {
+            Image(systemName: "pause.fill")
+                .font(.system(size: 19, weight: .medium))
+                .foregroundStyle(theme.foreground)
+                .frame(width: 54, height: 54)
+                .glassEffect(.regular.interactive(), in: Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Pause without sending")
     }
 
     private var keyboardButton: some View {
@@ -233,12 +249,22 @@ struct HomeView: View {
     /// Only shown on request: a slim field with a send arrow.
     private var textBar: some View {
         HStack(alignment: .bottom, spacing: 8) {
-            TextField(voice.isWorking ? "Steer the Clanker…" : "Type a message", text: $typed, axis: .vertical)
+            TextField(voice.isWorking ? "Steer the Clanker…" : "Type a message", text: Binding(get: { voice.draft }, set: { voice.draft = $0 }), axis: .vertical)
                 .lineLimit(1...5)
                 .focused($typing)
                 .foregroundStyle(theme.foreground)
                 .padding(.vertical, 8)
                 .onSubmit(sendTyped)
+            if !voice.draft.isEmpty {
+                Button { voice.draft = "" } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 20))
+                        .foregroundStyle(theme.foregroundSecondary)
+                        .frame(width: 32, height: 32)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Throw away")
+            }
             Button(action: sendTyped) {
                 Image(systemName: "arrow.up")
                     .font(.system(size: 15, weight: .bold))
@@ -287,8 +313,8 @@ struct HomeView: View {
 
     private func sendTyped() {
         guard canSend else { return }
-        let text = typed
-        typed = ""
+        let text = voice.draft
+        voice.draft = ""
         typing = false
         showKeyboard = false
         Task { await voice.sendTyped(text) }

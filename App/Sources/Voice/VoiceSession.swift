@@ -44,6 +44,8 @@ final class VoiceSession {
     private(set) var partial = ""
     private(set) var turns: [Turn] = []
     private(set) var isRunning = false
+    /// Words kept for later: paused dictation, or typing. Goes out with the next message.
+    var draft = ""
     /// The Copilot is working on a request; anything sent now steers it.
     private(set) var isWorking = false
     /// Press-and-hold to talk is in progress.
@@ -56,6 +58,8 @@ final class VoiceSession {
     @ObservationIgnored private let listener = SpeechListener()
     @ObservationIgnored private let speaker = Speaker()
     @ObservationIgnored private var loop: Task<Void, Never>?
+    /// Pause was pressed: the turn in progress goes to `draft` and listening stops.
+    @ObservationIgnored private var pausing = false
     /// A single press-and-hold turn while hands-free is off.
     @ObservationIgnored private var holdTurn: Task<Void, Never>?
     /// A press that came in while `holdTurn` was still finishing the previous one.
@@ -100,8 +104,22 @@ final class VoiceSession {
     /// Hands-free has heard words it hasn't sent yet.
     var canSendNow: Bool { isRunning && phase == .listening && !partial.isEmpty }
 
+    /// Stops listening without sending: what was heard is kept in `draft`, to
+    /// send, edit, throw away, or talk on from.
+    func pause() {
+        guard isRunning, phase == .listening else { return }
+        pausing = true
+        listener.sendNow()
+    }
+
+    /// The draft with `heard` after it.
+    private func addingToDraft(_ heard: String) -> String {
+        [draft.trimmingCharacters(in: .whitespacesAndNewlines), heard].filter { !$0.isEmpty }.joined(separator: " ")
+    }
+
     func start() {
         guard loop == nil, holdTurn == nil else { return }
+        pausing = false
         NaturalVoiceEngine.shared.prewarm()
         isRunning = true
         loop = Task { await run() }
@@ -166,7 +184,9 @@ final class VoiceSession {
         guard !heard.isEmpty else { return }
         Earcon.heard()
         let settings = service.store.settings
-        await submit(heard, source: .voice, speak: settings.speakReplies, attachments: takeAttachments())
+        let text = addingToDraft(heard)
+        draft = ""
+        await submit(text, source: .voice, speak: settings.speakReplies, attachments: takeAttachments())
     }
 
     /// One held turn of listening; "" if nothing was said or the mic couldn't start.
@@ -280,6 +300,11 @@ final class VoiceSession {
                 return
             }
             partial = ""
+            if pausing {
+                pausing = false
+                draft = addingToDraft(heard)
+                return
+            }
             guard !Task.isCancelled else { return }
             // Silence, or a reply is ready: go round again.
             guard !heard.isEmpty else { continue }
@@ -293,7 +318,9 @@ final class VoiceSession {
                 await say(await interrupt() ? "Stopped." : "I couldn't stop it.")
                 continue
             }
-            await submit(heard, source: .voice, speak: settings.speakReplies, attachments: takeAttachments())
+            let text = addingToDraft(heard)
+            draft = ""
+            await submit(text, source: .voice, speak: settings.speakReplies, attachments: takeAttachments())
         }
     }
 

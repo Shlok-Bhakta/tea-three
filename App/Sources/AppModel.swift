@@ -76,6 +76,7 @@ final class AppModel {
 
     func unpair() {
         voice.stop()
+        voice.draft = ""
         service.unpair()
         credential = nil
         capabilities = nil
